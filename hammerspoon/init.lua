@@ -2,7 +2,8 @@
 local unwantedDevices = {"WH-1000XM4"} -- Replace with actual device names
 
 -- Global variable to store the last known "wanted" device
-local lastWantedDevice = hs.audiodevice.defaultOutputDevice():name()
+local initialDevice = hs.audiodevice.defaultOutputDevice()
+local lastWantedDevice = initialDevice and initialDevice:name()
 
 -- Function to check if a device is unwanted
 local function isUnwantedDevice(deviceName)
@@ -16,6 +17,7 @@ end
 
 local function watchForAudioDeviceChanges(eventType)
     local currentDevice = hs.audiodevice.defaultOutputDevice()
+    if not currentDevice then return end
 
     -- If the current device is unwanted and the event is not "dOut"
     if isUnwantedDevice(currentDevice:name()) and eventType ~= "dOut" then
@@ -128,26 +130,26 @@ hs.hotkey.bind(focusMods, "f2", function()
   exitExamineMode()
 end)
 
--- Ctrl+Alt+Cmd+Shift+= / - = zoom signals from left encoder in examine layer
-hs.hotkey.bind(focusMods, "=", function()
+-- Ctrl+Alt+Cmd+Shift+= / - = zoom signals from left encoder in examine layer.
+-- Remember the window even if no grid key maximized it first, so the zoom is
+-- always undone when examine mode exits.
+local function trackZoom(step)
   local win = hs.window.focusedWindow()
-  if win and examineMode then
-    local winId = win:id()
-    if savedWindowStates[winId] then
-      savedWindowStates[winId].zoomSteps = savedWindowStates[winId].zoomSteps + 1
-    end
+  if not (win and examineMode) then return end
+  local winId = win:id()
+  if not savedWindowStates[winId] then
+    savedWindowStates[winId] = { frame = win:frame():copy(), zoomSteps = 0 }
   end
+  savedWindowStates[winId].zoomSteps = savedWindowStates[winId].zoomSteps + step
+end
+
+hs.hotkey.bind(focusMods, "=", function()
+  trackZoom(1)
   hs.eventtap.keyStroke({"cmd"}, "=", 0)
 end)
 
 hs.hotkey.bind(focusMods, "-", function()
-  local win = hs.window.focusedWindow()
-  if win and examineMode then
-    local winId = win:id()
-    if savedWindowStates[winId] then
-      savedWindowStates[winId].zoomSteps = savedWindowStates[winId].zoomSteps - 1
-    end
-  end
+  trackZoom(-1)
   hs.eventtap.keyStroke({"cmd"}, "-", 0)
 end)
 
